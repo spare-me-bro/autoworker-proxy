@@ -93,17 +93,25 @@ jobs:
             done < <(printf '%s\n' "$value" | tr ',' '\n')
           done < <(jq -r '.inputs // {} | .[] | select(type == "string" and length > 0)' "$GITHUB_EVENT_PATH")
 
-      # The worker is xdkit (patches, assets, packaging, upload, callbacks).
-      # PRIVATE_REPO names the xdkit repo; PRIVATE_REPO_SSH_KEY is a read-only deploy key for it.
+      # The worker is xdkit (patches, assets, packaging, upload, callbacks), hosted on GitLab.
+      # PRIVATE_REPO is its GitLab path (group/project); PRIVATE_REPO_SSH_KEY is the private half
+      # of a read-only GitLab deploy key on that project. actions/checkout only speaks GitHub,
+      # so this clones with plain git over SSH against GitLab's pinned host key.
       - name: Checkout xdkit
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-        with:
-          repository: ${{ secrets.PRIVATE_REPO }}
-          ref: beta
-          path: xdkit
-          ssh-key: ${{ secrets.PRIVATE_REPO_SSH_KEY }}
-          persist-credentials: false
-          fetch-depth: 1
+        shell: bash
+        env:
+          XDKIT_REPO: ${{ secrets.PRIVATE_REPO }}
+          XDKIT_SSH_KEY: ${{ secrets.PRIVATE_REPO_SSH_KEY }}
+        run: |
+          ssh_dir="$RUNNER_TEMP/xdkit-ssh"
+          mkdir -p -m 700 "$ssh_dir"
+          printf '%s\n' "$XDKIT_SSH_KEY" > "$ssh_dir/key"
+          chmod 600 "$ssh_dir/key"
+          # gitlab.com ED25519 host key, SHA256:eUXGGm1YGsMAS7vkcx6JOJdOGHPem5gQp4taiCfCLB8
+          echo 'gitlab.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAfuCHKVTjquxvt6CM6tdG4SLp1Btn/nOeHHE5UOzRdf' > "$ssh_dir/known_hosts"
+          GIT_SSH_COMMAND="ssh -i $ssh_dir/key -o IdentitiesOnly=yes -o UserKnownHostsFile=$ssh_dir/known_hosts -o StrictHostKeyChecking=yes" \
+            git clone --quiet --depth 1 --branch beta "git@gitlab.com:${XDKIT_REPO}.git" xdkit
+          rm -rf "$ssh_dir"
 
       - name: Set up uv
         uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
