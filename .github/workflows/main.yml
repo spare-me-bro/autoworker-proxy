@@ -73,11 +73,18 @@ jobs:
     permissions:
       contents: read
     steps:
+      # ubuntu-latest ships Temurin 17 (JAVA_HOME_17_X64). apt-get took 10 s to 8 min,
+      # and mods-center gives a run 3 minutes to start, so apt is only the fallback.
       - name: Set up Java
         shell: bash
         run: |
-          sudo apt-get update
-          sudo apt-get install -y openjdk-17-jre-headless
+          if [[ -n "${JAVA_HOME_17_X64:-}" && -x "$JAVA_HOME_17_X64/bin/java" ]]; then
+            echo "JAVA_HOME=$JAVA_HOME_17_X64" >> "$GITHUB_ENV"
+            echo "$JAVA_HOME_17_X64/bin" >> "$GITHUB_PATH"
+          elif ! command -v java >/dev/null; then
+            sudo apt-get update
+            sudo apt-get install -y openjdk-17-jre-headless
+          fi
 
       - name: Mask dispatched values
         shell: bash
